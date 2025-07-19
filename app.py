@@ -28,15 +28,16 @@ with app.app_context():
     app.security.datastore.find_or_create_role(name = "admin", description = "Superuser of app")
     app.security.datastore.find_or_create_role(name = "user", description = "General user of app")
     db.session.commit()
-    if not app.security.datastore.find_user(email = "user0@admin.com"):
-        app.security.datastore.create_user(email = "user0@admin.com",
-                                           username = "admin01",
-                                           password = generate_password_hash("1234"),
+    if not app.security.datastore.find_user(email = "soumo@gmail.com"):
+        app.security.datastore.create_user(email = "soumo@gmail.com",
+                                           username = "Soumo",
+                                           full_name = "Soumyadeep Chandra",
+                                           password = generate_password_hash("12345"),
                                            roles = ['admin'])
         
     if not app.security.datastore.find_user(email = "user1@user.com"):
         app.security.datastore.create_user(email = "user1@user.com",
-                                           username = "user01",
+                                           username = "user1",
                                            password = generate_password_hash("1234"),
                                            roles = ['user'])
     db.session.commit()
