@@ -1,0 +1,395 @@
+/* New: parking-grid styles */
+.parking-grid-wrapper {
+  padding: 12px;
+  background: linear-gradient(180deg, #f8fafc, #ffffff);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(17,24,39,0.06);
+}
+
+.parking-grid {
+  display: grid;
+  gap: 10px;
+  justify-content: center;
+  align-content: start;
+  padding: 12px;
+}
+
+.parking-spot {
+  width: 86px;
+  height: 110px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  transition: transform .12s ease, box-shadow .12s ease;
+  border: 2px solid rgba(0,0,0,0.04);
+  position: relative;
+}
+
+.parking-spot:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 20px rgba(3,7,18,0.08);
+}
+
+.spot-label {
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.6px;
+}
+
+.spot-meta {
+  font-size: 0.75rem;
+  color: #495057;
+  margin-top: 6px;
+}
+
+/* Status states */
+.spot-available {
+  background: linear-gradient(180deg, #e6ffed, #d1f7d6);
+  border-color: #c6f0c0;
+}
+
+.spot-occupied {
+  background: linear-gradient(180deg, #ffe9e9, #ffd6d6);
+  border-color: #ffb3b3;
+}
+
+.spot-reserved {
+  background: linear-gradient(180deg, #fff7d6, #fff1b8);
+  border-color: #ffeaa1;
+}
+
+/* small legend */
+.parking-legend { display:flex; gap:12px; margin-bottom:10px; align-items:center; }
+.legend-item { display:flex; gap:6px; align-items:center; font-size:0.85rem; color:#333; }
+.legend-color { width:18px; height:18px; border-radius:4px; border:1px solid rgba(0,0,0,0.06); }
+
+/* responsiveness */
+@media (max-width: 720px) {
+  .parking-spot { width:64px; height:86px; }
+  .parking-grid { gap:8px; }
+}
+
+/* Matrix grid layout */
+.parking-grid-grid {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  background: linear-gradient(180deg, #ffffff, #fbfdff);
+  padding: 14px;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(2,6,23,0.04);
+  overflow-x: auto;
+}
+
+/* generic grid cell */
+.grid-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: #333;
+}
+
+/* top-left empty cell (small spacer) */
+.grid-top-left {
+  width: 100%;
+  height: 100%;
+}
+
+/* column headers (A,B,C...) */
+.col-header {
+  background: transparent;
+  color: #444;
+  font-weight: 800;
+  font-size: 0.95rem;
+  padding: 4px 8px;
+}
+
+/* row headers (1,2,3...) */
+.row-header {
+  width: 36px;
+  height: 48px;
+  background: #eef2ff;
+  border-radius: 6px;
+  color: #111827;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* matrix spot override to make larger and centered */
+.matrix-spot {
+  width: 86px;
+  height: 56px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 6px;
+  box-sizing: border-box;
+}
+
+/* smaller meta text */
+.matrix-spot .spot-meta { font-size: 0.72rem; margin-top: 4px; }
+
+/* hover feel */
+.matrix-spot:hover {
+  transform: translateY(-6px) scale(1.02);
+  z-index: 12;
+}
+
+/* make sure the .parking-spot base styles still apply */
+.parking-spot {
+  transition: transform .12s ease, box-shadow .12s ease;
+  cursor: pointer;
+}
+
+/* responsive */
+@media (max-width: 720px) {
+  .matrix-spot { width: 64px; height: 48px; font-size: 12px; }
+  .row-header { width: 28px; height: 40px; font-size: 12px; }
+  .col-header { font-size: 0.85rem; }
+}
+
+/* Matrix grid used in admin modal */
+.matrix-grid {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  gap: 14px;                 /* a bit more spacing */
+  padding: 18px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #ffffff, #fbfdff);
+  box-shadow: 0 10px 34px rgba(2,6,23,0.06);
+  overflow: auto;
+  grid-auto-rows: 84px;      /* ensure consistent row height */
+  width: 100%;
+  max-width: 1000px;         /* make it larger */
+  margin: 0 auto;            /* center in modal */
+}
+
+/* grid cell baseline */
+.matrix-grid .grid-cell {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+/* top-left spacer */
+.matrix-grid .grid-top-left { width:100%; height:100%; }
+
+/* headers */
+.matrix-grid .col-header { font-weight:800; color:#333; font-size:0.95rem; padding:4px 6px; }
+.matrix-grid .row-header {
+  width: 48px;
+  height: 60px;
+  background:#eef2ff;
+  color:#111827;
+  font-weight:800;
+  border-radius:8px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+/* spot styling inside matrix (override sizes for matrix) */
+.matrix-grid .parking-spot {
+  width: 80px;            
+  height: 64px;
+  border-radius:10px;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  padding:6px;
+  box-sizing:border-box;
+  border:2px solid rgba(0,0,0,0.06);
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+
+/* available / occupied / reserved classes map to existing colors */
+.matrix-grid .parking-spot.available { background: linear-gradient(180deg,#e6ffed,#d1f7d6); border-color:#c6f0c0; color:#064c2e; }
+.matrix-grid .parking-spot.occupied { background: linear-gradient(180deg,#ffe9e9,#ffd6d6); border-color:#ffb3b3; color:#5a0f0f; }
+.matrix-grid .parking-spot.spot-reserved { background: linear-gradient(180deg,#fff7d6,#fff1b8); border-color:#ffeaa1; color:#6a4d00; }
+
+.matrix-grid .parking-spot:hover { transform: translateY(-6px) scale(1.03); z-index:12; box-shadow:0 10px 30px rgba(3,7,18,0.08); }
+
+/* responsive tweaks */
+@media (max-width: 720px) {
+  .matrix-grid { gap:8px; padding:10px; }
+  .matrix-grid .parking-spot { width:52px; height:46px; }
+  .matrix-grid .col-header { font-size:0.85rem; }
+}
+
+
+
+
+
+        /* Spot Matrix Styles - Updated to match wireframe */
+        .spot-matrix-container {
+          display: flex;
+          justify-content: center;
+          padding: 20px;
+          overflow-x: auto;
+        }
+        
+        .spot-matrix {
+          display: inline-block;
+          border: 2px solid #333;
+          border-radius: 10px;
+          padding: 20px;
+          background-color: #f8f9fa;
+          box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        
+        .spot-row {
+          display: flex;
+          gap: 5px;
+          margin-bottom: 5px;
+          align-items: center;
+        }
+        
+        .row-label {
+          width: 25px;
+          height: 35px;
+          text-align: center;
+          font-weight: bold;
+          color: #333;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 14px;
+          margin-right: 10px;
+        }
+        
+        .parking-spot {
+          width: 35px;
+          height: 35px;
+          border: 2px solid #333;
+          border-radius: 4px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 10px;
+          font-weight: bold;
+          cursor: pointer;
+          transition: all 0.2s ease;
+          user-select: none;
+          margin: 1px;
+        }
+        
+        .parking-spot.available {
+          background-color: #28a745;
+          color: white;
+          border-color: #28a745;
+        }
+        
+        .parking-spot.available:hover {
+          background-color: #218838;
+          transform: scale(1.1);
+          box-shadow: 0 2px 6px rgba(40, 167, 69, 0.4);
+          z-index: 10;
+          position: relative;
+        }
+        
+        .parking-spot.occupied {
+          background-color: #dc3545;
+          color: white;
+          border-color: #dc3545;
+        }
+        
+        .parking-spot.occupied:hover {
+          background-color: #c82333;
+          transform: scale(1.1);
+          box-shadow: 0 2px 6px rgba(220, 53, 69, 0.4);
+          z-index: 10;
+          position: relative;
+        }
+        
+        .column-labels {
+          display: flex;
+          align-items: center;
+          margin-top: 10px;
+          padding-top: 10px;
+          border-top: 1px solid #ccc;
+        }
+        
+        .col-label {
+          width: 35px;
+          text-align: center;
+          font-weight: bold;
+          color: #333;
+          font-size: 12px;
+          margin: 1px;
+        }
+        
+        .col-label:first-child {
+          margin-left: 35px; /* Align with parking spots */
+        }
+        
+        /* Mini matrix preview styles - Updated */
+        .mini-matrix { display:inline-block; border:1px solid #ddd; border-radius:4px; padding:4px; background:#fff; margin-top:8px; }
+.mini-row { display:flex; gap:1px; margin-bottom:1px; }
+.mini-spot { width:6px; height:6px; border-radius:1px; display:inline-block; }
+.mini-spot.available { background-color:#28a745; }
+.mini-spot.occupied { background-color:#dc3545; }
+        
+        /* Parking lot card enhancements */
+        .parking-lot-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          margin-bottom: 10px;
+        }
+        
+        .lot-info {
+          flex-grow: 1;
+        }
+        
+        .lot-preview {
+          text-align: center;
+          min-width: 120px;
+        }
+        
+        .lot-stats {
+          display: flex;
+          gap: 5px;
+          justify-content: center;
+          margin-bottom: 8px;
+        }
+        
+        /* Responsive design */
+        @media (max-width: 768px) {
+          .spot-matrix-container {
+            padding: 10px;
+          }
+          
+          .parking-spot {
+            width: 30px;
+            height: 30px;
+            font-size: 9px;
+          }
+          
+          .row-label, .col-label {
+            font-size: 11px;
+          }
+          
+          .row-label {
+            width: 20px;
+            height: 30px;
+            margin-right: 5px;
+          }
+          
+          .col-label {
+            width: 30px;
+          }
+          
+          .col-label:first-child {
+            margin-left: 25px;
+          }
+        }

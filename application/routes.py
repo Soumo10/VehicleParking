@@ -1,178 +1,369 @@
-from .database import db 
-from .models import User, Role, ParkingLot, ParkingSpot, Reservation, Vehicle
-from flask import current_app as app, jsonify, request, render_template, send_from_directory
-from flask_security import auth_required, roles_required, roles_accepted, current_user, login_user
-from werkzeug.security import check_password_hash, generate_password_hash
-from .utils import roles_list
-from celery.result import AsyncResult
-from .tasks import csv_report, monthly_report, parking_reminder  # Updated imports
-from datetime import datetime
+# application/routes.py
+from flask import Blueprint, request, jsonify, send_file
+from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
+from werkzeug.exceptions import BadRequest, Forbidden
+from datetime import timedelta
+import os
+import traceback # Import traceback for detailed errors
+from flask_jwt_extended import get_jwt, get_jwt_identity
 
-@app.route('/', methods=['GET'])
-def home():
-    return render_template('index.html')
 
-@app.route('/test', methods=['GET'])
-def test():
-    return render_template('test.html')
+from .database import db
+from .models import User, Reservation, ParkingLot
+from .resources import (
+    create_parking_lot, edit_parking_lot, delete_parking_lot,
+    reserve_first_available_spot, release_reservation,
+    user_usage_by_lot, get_available_lots_summary_cached,
+    get_lot_occupancy_stats, get_parking_spot_matrix, get_spot_details
+)
+from .tasks import send_daily_reminders_task, send_monthly_reports_task, export_user_history_csv_task
 
-@app.route('/api/admin')
-@auth_required('token')
-@roles_required('admin')
-def admin_home():
-    return jsonify({
-        "message": "admin logged in successfully"
-    })
+api = Blueprint("api", __name__)
 
-@app.route('/api/home')
-@auth_required('token')
-@roles_accepted('user', 'admin')
-def user_home():
-    user = current_user
-    return jsonify({
-        "username": user.username,
-        "email": user.email,
-        "full_name": user.full_name,
-        "roles": roles_list(user.roles)
-    })
+# --------------------------
+# Auth
+# --------------------------
+@api.post("/register")
+def register():
+    data = request.get_json(force=True)
+    username = data.get("username")
+    password = data.get("password")
+    email = data.get("email")
 
-@app.route('/api/login', methods=['POST'])
-def user_login():
-    body = request.get_json()
-    email = body['email']
-    password = body['password']
+    if not all([username, password, email]):
+        raise BadRequest("Username, password, and email are required")
 
-    if not email:
-        return jsonify({
-            "message": "Email is required!"
-        }), 400
-    
-    user = app.security.datastore.find_user(email=email)
+    if User.query.filter_by(email=email).first():
+        return jsonify({"error": "Email already exists"}), 409
 
-    if user:
-        if check_password_hash(user.password, password):
-            login_user(user)
-            return jsonify({
-                "id": user.id,
-                "username": user.username,
-                "full_name": user.full_name,
-                "auth-token": user.get_auth_token(),
-                "roles": roles_list(current_user.roles)
-            })
-        else:
-            return jsonify({
-                "message": "Incorrect Password"
-            }), 400
-    else:
-        return jsonify({
-            "message": "User Not Found!"
-        }), 404
+    if User.query.filter_by(username=username).first():
+        return jsonify({"error": "Username already exists"}), 409
 
-@app.route('/api/register', methods=['POST'])
-def create_user():
-    credentials = request.get_json()
-    if not app.security.datastore.find_user(email=credentials["email"]):
-        app.security.datastore.create_user(
-            email=credentials["email"],
-            username=credentials["username"],
-            full_name=credentials["full_name"],
-            password=generate_password_hash(credentials["password"]),
-            roles=['user']
-        )
-        db.session.commit()
-        return jsonify({
-            "message": "User created successfully"
-        }), 201
-    
-    return jsonify({
-        "message": "User already exists!"
-    }), 400
-
-@app.route('/api/release/<int:reservation_id>', methods=['POST'])
-@auth_required('token')
-@roles_required('user')
-def release_spot(reservation_id):
-    reservation = Reservation.query.filter_by(
-        id=reservation_id,
-        user_id=current_user.id
-    ).first()
-    
-    if not reservation:
-        return jsonify({
-            "message": "Reservation not found!"
-        }), 404
-    
-    if reservation.status != 'active':
-        return jsonify({
-            "message": "Reservation is not active!"
-        }), 400
-    
-    # Update reservation
-    reservation.leaving_timestamp = datetime.now()
-    reservation.status = 'completed'
-    
-    # Calculate cost
-    parking_lot = reservation.parking_spot.parking_lot
-    if reservation.leaving_timestamp:
-        duration = reservation.leaving_timestamp - reservation.parking_timestamp
-        hours = duration.total_seconds() / 3600
-        if hours < 1:
-            hours = 1  # Minimum 1 hour charge
-        reservation.parking_cost = round(hours * parking_lot.price_per_hour, 2)
-    
-    # Update spot status
-    reservation.parking_spot.status = 'A'
-    
+    u = User(username=username, email=email, role="user")
+    u.set_password(password) # Hash the password
+    db.session.add(u)
     db.session.commit()
+    return jsonify({"message": "Registration successful"}), 201
+
+
+@api.post("/login")
+def login():
+    data = request.get_json(force=True)
+    email = data.get("email")
+    password = data.get("password")
     
+    if not email or not password:
+        return jsonify({"error": "Email and password required"}), 400
+    
+    u = User.query.filter_by(email=email).first()
+    
+    if not u or not u.check_password(password):
+        return jsonify({"error": "Invalid email or password"}), 401
+
+    # FIXED: Use string identity with additional claims
+    token = create_access_token(
+        identity=str(u.id),  # Identity must be a string
+        additional_claims={"role": u.role},  # Role goes in additional claims
+        expires_delta=timedelta(hours=12)
+    )
     return jsonify({
-        "message": "Parking spot released successfully!",
-        "cost": reservation.parking_cost
+        "access_token": token, 
+        "role": u.role, 
+        "user_id": u.id,
+        "username": u.username
     })
 
-@app.route('/api/user/vehicles', methods=['GET'])
-@auth_required('token')
-@roles_required('user')
-def get_user_vehicles():
-    vehicles = Vehicle.query.filter_by(user_id=current_user.id).all()
-    vehicles_data = []
+
+# --------------------------
+# Admin endpoints
+# --------------------------
+def _require_admin():
+    user_id = get_jwt_identity()  # This will be the user ID as a string
+    claims = get_jwt()            # This will contain the role (newer Flask-JWT-Extended)
     
-    for vehicle in vehicles:
-        vehicles_data.append({
-            "id": vehicle.id,
-            "license_plate": vehicle.license_plate,
-            "vehicle_type": vehicle.vehicle_type,
-            "model": vehicle.model,
-            "color": vehicle.color
+    if not user_id or not claims or claims.get("role") != "admin":
+        raise Forbidden("Admin role required")
+
+
+@api.get("/admin/users")
+@jwt_required()
+def list_users():
+    _require_admin()
+    users = User.query.order_by(User.id.asc()).all()
+    return jsonify([u.as_dict() for u in users])
+
+
+@api.post("/admin/parking-lot")
+@jwt_required()
+def admin_create_lot():
+    print("\n--- [DEBUG] '/api/admin/parking-lot' endpoint hit ---") # NEW DEBUG LOG
+    _require_admin()
+    
+    try:
+        data = request.get_json(force=True)
+        print(f"[DEBUG] Received JSON data: {data}") # NEW DEBUG LOG
+
+        # Check for required fields
+        required_fields = ["prime_location_name", "address", "pin_code", "price", "rows", "cols"]
+        for field in required_fields:
+            if field not in data or data[field] == '' or data[field] is None:
+                print(f"[ERROR] Missing or empty required field: {field}") # NEW DEBUG LOG
+                return jsonify({"error": f"Missing or empty required field: {field}"}), 400
+        
+        # Extract and convert data
+        prime_location_name = str(data["prime_location_name"]).strip()
+        address = str(data["address"]).strip()
+        pin_code = str(data["pin_code"]).strip()
+        price = float(data["price"])
+        rows = int(data["rows"])
+        cols = int(data["cols"])
+        
+        print(f"[DEBUG] Parsed data -> location: {prime_location_name}, price: {price}, rows: {rows}, cols: {cols}") # NEW DEBUG LOG
+        
+        print("[DEBUG] Calling 'create_parking_lot' resource...") # NEW DEBUG LOG
+        lot = create_parking_lot(
+            prime_location_name=prime_location_name,
+            address=address,
+            pin_code=pin_code,
+            price=price,
+            rows=rows,
+            cols=cols
+        )
+        
+        print("[SUCCESS] Parking lot created successfully in database.") # NEW DEBUG LOG
+        return jsonify({"message": "Parking lot created successfully", "lot": lot.as_dict(with_spots=True)}), 201
+        
+    except (ValueError, TypeError) as e:
+        print(f"[ERROR] Invalid data type received. Details: {e}") # NEW DEBUG LOG
+        return jsonify({"error": f"Invalid data provided. Please check that price, rows, and columns are valid numbers. Details: {str(e)}"}), 400
+    except Exception as e:
+        print(f"[FATAL ERROR] An unexpected error occurred in admin_create_lot:") # NEW DEBUG LOG
+        traceback.print_exc() # This will print the full error to your terminal
+        return jsonify({"error": f"An internal server error occurred: {str(e)}"}), 500
+
+
+@api.get("/admin/parking-lots")
+@jwt_required()
+def admin_get_lots():
+    _require_admin()
+    lots = ParkingLot.query.order_by(ParkingLot.id.asc()).all()
+    return jsonify([l.as_dict(with_spots=True) for l in lots])
+
+
+# NEW ENDPOINT: Get parking lot spot matrix
+@api.get("/admin/parking-lot/<int:lot_id>/matrix")
+@jwt_required()
+def admin_get_lot_matrix(lot_id):
+    _require_admin()
+    try:
+        matrix_data = get_parking_spot_matrix(lot_id)
+        return jsonify(matrix_data)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+
+# NEW ENDPOINT: Get spot details
+@api.get("/admin/spot/<int:spot_id>/details")
+@jwt_required()
+def admin_get_spot_details(spot_id):
+    _require_admin()
+    try:
+        spot_details = get_spot_details(spot_id)
+        return jsonify(spot_details)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@api.get("/admin/search")
+@jwt_required()
+def admin_search():
+    _require_admin()
+    search_type = request.args.get('type', 'lot')
+    query = request.args.get('q', '').strip()
+
+    if not query:
+        return jsonify([])
+
+    search_term = f"%{query}%"
+
+    if search_type == 'lot':
+        results = ParkingLot.query.filter(
+            ParkingLot.prime_location_name.ilike(search_term)
+        ).order_by(ParkingLot.id.asc()).all()
+        return jsonify([item.as_dict() for item in results])
+    
+    elif search_type == 'user':
+        results = User.query.filter(
+            (User.username.ilike(search_term)) | (User.email.ilike(search_term))
+        ).order_by(User.id.asc()).all()
+        return jsonify([item.as_dict() for item in results])
+    
+    return jsonify({"error": "Invalid search type"}), 400
+
+
+@api.get("/admin/analytics")
+@jwt_required()
+def admin_analytics():
+    _require_admin()
+    return jsonify(get_lot_occupancy_stats())
+
+
+@api.put("/admin/parking-lot/<int:lot_id>")
+@jwt_required()
+def admin_edit_lot(lot_id):
+    _require_admin()
+    try:
+        data = request.get_json(force=True)
+        
+        # Now allow editing spot count (rows/cols) with proper validation
+        lot = edit_parking_lot(lot_id, **data)
+        return jsonify({"message": "updated", "lot": lot.as_dict(with_spots=True)})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@api.delete("/admin/parking-lot/<int:lot_id>")
+@jwt_required()
+def admin_delete_lot(lot_id):
+    _require_admin()
+    try:
+        delete_parking_lot(lot_id)
+        return jsonify({"message": "deleted"})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+# --------------------------
+# User endpoints
+# --------------------------
+@api.get("/user/parking-lots")
+@jwt_required()
+def user_list_lots():
+    try:
+        lots_data = get_available_lots_summary_cached()
+        print(f"[DEBUG] Returning {len(lots_data)} lots to user")
+        for lot in lots_data:
+            print(f"[DEBUG] Lot: {lot.get('prime_location_name')} - Available: {lot.get('available')}")
+        return jsonify(lots_data)
+    except Exception as e:
+        print(f"[ERROR] Error in user_list_lots: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
+@api.post("/user/reserve/<int:lot_id>")
+@jwt_required()
+def user_reserve(lot_id):
+    # --- FIX START ---
+    user_id_str = get_jwt_identity() # This gives you the user ID as a string
+    try:
+        res = reserve_first_available_spot(user_id=int(user_id_str), lot_id=lot_id)
+    # --- FIX END ---
+        return jsonify({"message": f"Reserved spot {res.spot_name}", "reservation": res.as_dict()})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@api.post("/user/release/<int:reservation_id>")
+@jwt_required()
+def user_release(reservation_id):
+    print(f"\n--- [DEBUG] Release endpoint hit for reservation_id: {reservation_id} ---")
+    
+    # --- FIX START ---
+    user_id_str = get_jwt_identity() # This gives you the user ID as a string
+    print(f"[DEBUG] User ID from token: {user_id_str}")
+    
+    try:
+        res = Reservation.query.get(reservation_id)
+        
+        if not res:
+            print(f"[ERROR] Reservation {reservation_id} not found")
+            return jsonify({"error": "Reservation not found."}), 404
+        
+        print(f"[DEBUG] Found reservation: user_id={res.user_id}, lot_id={res.lot_id}")
+        
+        if res.user_id != int(user_id_str):
+            print(f"[ERROR] Authorization failed: {res.user_id} != {int(user_id_str)}")
+            return jsonify({"error": "You are not authorized to release this reservation."}), 403
+        
+        print("[DEBUG] Calling release_reservation...")
+        released_res = release_reservation(reservation_id)
+        print("[SUCCESS] Reservation released successfully")
+        
+        return jsonify({"message": "Spot released successfully", "reservation": released_res.as_dict()})
+        
+    except ValueError as e:
+        print(f"[ERROR] ValueError in release: {e}")
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        print(f"[FATAL ERROR] Unexpected error in release:")
+        traceback.print_exc()
+        return jsonify({"error": f"An internal server error occurred: {str(e)}"}), 500
+    # --- FIX END ---
+
+
+@api.get("/user/history")
+@jwt_required()
+def user_history():
+    # --- FIX START ---
+    user_id_str = get_jwt_identity()
+    rows = Reservation.query.filter_by(user_id=int(user_id_str)).order_by(Reservation.id.desc()).all()
+    # --- FIX END ---
+    return jsonify([r.as_dict() for r in rows])
+
+
+@api.get("/user/analytics")
+@jwt_required()
+def user_analytics():
+    # --- FIX START ---
+    user_id_str = get_jwt_identity()
+    return jsonify(user_usage_by_lot(int(user_id_str)))
+    # --- FIX END ---
+
+
+# --------------------------
+# Async jobs (Celery)
+# --------------------------
+@api.post("/jobs/export-csv")
+@jwt_required()
+def trigger_export_csv():
+    # --- FIX START ---
+    user_id_str = get_jwt_identity()
+    task = export_user_history_csv_task.delay(int(user_id_str))
+    # --- FIX END ---
+    return jsonify({"task_id": task.id})
+
+
+@api.get("/jobs/status/<task_id>")
+@jwt_required()
+def job_status(task_id):
+    from celery.result import AsyncResult
+    ar = AsyncResult(task_id)
+    return jsonify({"id": task_id, "state": ar.state, "ready": ar.ready(), "result": ar.result if ar.ready() else None})
+
+
+@api.get("/jobs/download/<task_id>")
+@jwt_required()
+def job_download(task_id):
+    from celery.result import AsyncResult
+    ar = AsyncResult(task_id)
+    if not ar.ready() or not ar.result:
+        return jsonify({"error": "not ready"}), 400
+    path = ar.result
+    if not os.path.exists(path):
+        return jsonify({"error": "file missing"}), 404
+    return send_file(path, as_attachment=True)
+
+@api.get("/debug/token")
+@jwt_required()
+def debug_token():
+    try:
+        ident = get_jwt_identity()
+        return jsonify({
+            "status": "Token valid",
+            "identity": ident,
+            "role": ident.get("role") if ident else None
         })
-    
-    return jsonify({
-        "vehicles": vehicles_data
-    })
-
-@app.route('/api/export')  # Updated to use correct function name
-def export_csv():
-    result = csv_report.delay()  # Use csv_report instead of export_user_data_csv
-    return jsonify({
-        "id": result.id,
-        "result": result.result,
-    })
-
-@app.route('/api/csv_result/<id>')
-def csv_result(id):
-    res = AsyncResult(id)
-    return send_from_directory('static', res.result)
-
-@app.route('/api/mail')  # Updated to use correct function name
-def send_reports():
-    res = monthly_report.delay()  # Use monthly_report instead of send_monthly_report
-    return {
-        "result": res.result
-    }
-
-@app.route('/api/reminder/<username>')  # New route for parking reminders
-def send_reminder(username):
-    res = parking_reminder.delay(username)
-    return {
-        "result": res.result
-    }
+    except Exception as e:
+        return jsonify({"error": str(e)}), 422

@@ -1,82 +1,116 @@
-const LoginComponent = {
-    template: `
-        <div class="row justify-content-center">
-            <div class="col-md-6">
-                <div class="card mt-5">
-                    <div class="card-header">
-                        <h3 class="text-center">Login</h3>
-                    </div>
-                    <div class="card-body">
-                        <form @submit.prevent="login">
-                            <div class="mb-3">
-                                <label for="username" class="form-label">Username</label>
-                                <input type="text" class="form-control" id="username" v-model="form.username" required>
-                            </div>
-                            <div class="mb-3">
-                                <label for="password" class="form-label">Password</label>
-                                <input type="password" class="form-control" id="password" v-model="form.password" required>
-                            </div>
-                            <div class="d-grid">
-                                <button type="submit" class="btn btn-primary" :disabled="loading">
-                                    <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
-                                    Login
-                                </button>
-                            </div>
-                        </form>
-                        
-                        <div v-if="error" class="alert alert-danger mt-3">
-                            {{ error }}
-                        </div>
-                        
-                        <div class="text-center mt-3">
-                            <p>Don't have an account? <router-link to="/register">Register here</router-link></p>
-                        </div>
-                    </div>
+window.LoginComponent = {
+  template: `
+    <div class="container mt-5">
+      <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-5">
+          <div class="card shadow-lg border-0">
+            <div class="card-body p-5">
+              <div class="text-center mb-4">
+                <i class="fas fa-user-circle fa-3x text-primary mb-3"></i>
+                <h3 class="fw-bold">Welcome Back</h3>
+                <p class="text-muted">Sign in to your account</p>
+              </div>
+              
+              <div v-if="error" class="alert alert-danger alert-dismissible fade show" role="alert">
+                <i class="fas fa-exclamation-triangle me-2"></i>{{ error }}
+                <button type="button" class="btn-close" @click="error = null"></button>
+              </div>
+              
+              <form @submit.prevent="login">
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">
+                    <i class="fas fa-envelope me-2 text-primary"></i>Email Address
+                  </label>
+                  <input 
+                    v-model="email" 
+                    type="email" 
+                    class="form-control form-control-lg" 
+                    placeholder="Enter your email" 
+                    required 
+                  />
                 </div>
-            </div>
-        </div>
-    `,
-    data() {
-        return {
-            form: {
-                username: '',
-                password: ''
-            },
-            loading: false,
-            error: null
-        };
-    },
-    inject: ['store'],
-    methods: {
-        async login() {
-            this.loading = true;
-            this.error = null;
-            
-            try {
-                const response = await axios.post('/auth/login', this.form);
                 
-                if (response.data.success) {
-                    this.store.token = response.data.token;
-                    this.store.user = response.data.user;
-                    this.store.isAuthenticated = true;
-                    this.store.isAdmin = response.data.user.role === 'admin';
-                    
-                    localStorage.setItem('token', response.data.token);
-                    
-                    // Redirect based on role
-                    if (this.store.isAdmin) {
-                        this.$router.push('/admin');
-                    } else {
-                        this.$router.push('/dashboard');
-                    }
-                } else {
-                    this.error = response.data.message;
-                }
-            } catch (error) {
-                this.error = error.response?.data?.message || 'Login failed';
-            } finally {
-                this.loading = false;
-            }
-        }
+                <div class="mb-4">
+                  <label class="form-label fw-semibold">
+                    <i class="fas fa-lock me-2 text-primary"></i>Password
+                  </label>
+                  <input 
+                    v-model="password" 
+                    type="password" 
+                    class="form-control form-control-lg" 
+                    placeholder="Enter your password" 
+                    required 
+                  />
+                </div>
+                
+                <button type="submit" class="btn btn-primary btn-lg w-100 mb-3" :disabled="loading">
+                  <span v-if="loading">
+                    <i class="fas fa-spinner fa-spin me-2"></i>Signing in...
+                  </span>
+                  <span v-else>
+                    <i class="fas fa-sign-in-alt me-2"></i>Sign In
+                  </span>
+                </button>
+              </form>
+              
+              <div class="text-center">
+                <p class="text-muted mb-0">
+                  Don't have an account? 
+                  <a href="#" @click="$emit('navigate', 'Register')" class="text-primary fw-semibold text-decoration-none">
+                    Create one here
+                  </a>
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `,
+  data() {
+    return { 
+      email: "", 
+      password: "",
+      error: null,
+      loading: false
     }
-};
+  },
+  methods: {
+    async login() {
+      this.loading = true;
+      this.error = null;
+      
+      try {
+        let res = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: this.email, password: this.password })
+        });
+        
+        let data = await res.json();
+
+        if (res.ok) {
+          // Store auth data including username
+          localStorage.setItem('access_token', data.access_token);
+          localStorage.setItem('user_role', data.role);
+          localStorage.setItem('user_id', data.user_id);
+          localStorage.setItem('username', data.username);
+          
+          // Navigate based on role
+          if (data.role === "admin") {
+            this.$emit("navigate", "Admin");
+          } else if (data.role === "user") {
+            this.$emit("navigate", "User");
+          }
+        } else {
+          this.error = data.error || "Invalid email or password";
+        }
+      } catch (error) {
+        this.error = "Network error. Please check your connection.";
+        console.error('Login error:', error);
+      } finally {
+        this.loading = false;
+      }
+    }
+  }
+}

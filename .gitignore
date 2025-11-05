@@ -20,3 +20,4 @@ venv/
 # macOS and Windows system files
 .DS_Store
 Thumbs.db
+dump.rdb
