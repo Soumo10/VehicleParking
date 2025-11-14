@@ -7,12 +7,12 @@ window.HomeComponent = {
         <hr class="my-4">
         <p>Manage parking lots, make reservations, and track your usage analytics.</p>
         <div v-if="!isLoggedIn">
-          <button class="btn btn-light btn-lg me-3" @click="$emit('navigate', 'Login')">Login</button>
-          <button class="btn btn-outline-light btn-lg" @click="$emit('navigate', 'Register')">Register</button>
+          <button class="btn btn-light btn-lg me-3" @click="$router.push('/login')">Login</button>
+          <button class="btn btn-outline-light btn-lg" @click="$router.push('/register')">Register</button>
         </div>
         <div v-else>
-          <button v-if="userRole === 'admin'" class="btn btn-light btn-lg me-3" @click="$emit('navigate', 'Admin')">Admin Dashboard</button>
-          <button v-if="userRole === 'user'" class="btn btn-light btn-lg" @click="$emit('navigate', 'User')">My Dashboard</button>
+          <button v-if="userRole === 'admin'" class="btn btn-light btn-lg me-3" @click="$router.push('/admin')">Admin Dashboard</button>
+          <button v-if="userRole === 'user'" class="btn btn-light btn-lg" @click="$router.push('/dashboard')">My Dashboard</button>
         </div>
       </div>
       

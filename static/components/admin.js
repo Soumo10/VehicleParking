@@ -469,28 +469,44 @@ window.AdminComponent = {
   },
   methods: {
     getAuthHeaders() {
-      return { 
-        "Content-Type": "application/json", 
-        "Authorization": `Bearer ${localStorage.getItem('access_token')}` 
+      return {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${localStorage.getItem('access_token')}`
       };
     },
-    
+
     logout() {
       localStorage.clear();
-      this.$emit('navigate', 'Home');
+
+      // If Vue Router is available (same as user dashboard)
+      if (this.$router && this.$route) {
+        if (this.$route.path !== '/') {
+          this.$router.push('/').catch(err => {
+            if (err && err.name !== 'NavigationDuplicated') {
+              console.error('Navigation error:', err);
+            }
+          });
+        } else {
+          // Already on home, just reload to reset state
+          window.location.reload();
+        }
+      } else {
+        // Fallback: hard redirect if router isn't available
+        window.location.href = '/';
+      }
     },
-    
-    formatDate(dateStr) { 
-      return dateStr ? new Date(dateStr).toLocaleString() : 'N/A'; 
+
+    formatDate(dateStr) {
+      return dateStr ? new Date(dateStr).toLocaleString() : 'N/A';
     },
-    
+
     formatDuration(hours) {
       if (!hours) return 'N/A';
       const h = Math.floor(hours);
       const m = Math.floor((hours - h) * 60);
       return `${h}h ${m}m`;
     },
-    
+
     setView(view) {
       this.currentView = view;
       this.error = null;
@@ -503,25 +519,25 @@ window.AdminComponent = {
         this.$nextTick(() => this.renderOccupancyChart());
       }
     },
-    
+
     // Spot matrix helper functions
     getAvailableCount(spots) {
       return spots ? spots.filter(s => s.status === 'A').length : 0;
     },
-    
+
     getOccupiedCount(spots) {
       return spots ? spots.filter(s => s.status === 'O').length : 0;
     },
-    
+
     getMiniMatrix(lot) {
       if (!lot.spots) return [];
-      
+
       const spots = lot.spots;
       const spotMap = {};
       spots.forEach(spot => {
         spotMap[spot.name] = spot;
       });
-      
+
       const matrix = [];
       for (let row = 1; row <= lot.rows; row++) {
         const rowData = [];
@@ -535,7 +551,7 @@ window.AdminComponent = {
       }
       return matrix;
     },
-    
+
     async fetchLots() {
       try {
         const res = await fetch("/api/admin/parking-lots", { headers: this.getAuthHeaders() });
@@ -544,11 +560,11 @@ window.AdminComponent = {
         } else if (res.status === 401 || res.status === 403) {
           this.logout();
         }
-      } catch (e) { 
-        this.error = "Failed to load parking lots."; 
+      } catch (e) {
+        this.error = "Failed to load parking lots.";
       }
     },
-    
+
     async fetchUsers() {
       this.loading = true;
       this.error = null;
@@ -570,7 +586,7 @@ window.AdminComponent = {
         this.loading = false;
       }
     },
-    
+
     async createLot() {
       this.loading = true;
       this
@@ -628,7 +644,7 @@ window.AdminComponent = {
         this.loading = false;
       }
     },
-    
+
     editLot(lot) {
       this.editingLotId = lot.id;
       this.editForm = {
@@ -641,11 +657,11 @@ window.AdminComponent = {
       };
       this.showEditModal = true;
     },
-    
+
     async saveEditLot() {
       this.loading = true;
       this.error = null;
-      
+
       try {
         const res = await fetch(`/api/admin/parking-lot/${this.editingLotId}`, {
           method: "PUT",
@@ -668,16 +684,16 @@ window.AdminComponent = {
         this.loading = false;
       }
     },
-    
+
     async deleteLot(lotId) {
       if (!confirm('Are you sure you want to delete this parking lot? This action cannot be undone.')) return;
-      
+
       try {
-        const res = await fetch(`/api/admin/parking-lot/${lotId}`, { 
-          method: "DELETE", 
-          headers: this.getAuthHeaders() 
+        const res = await fetch(`/api/admin/parking-lot/${lotId}`, {
+          method: "DELETE",
+          headers: this.getAuthHeaders()
         });
-        
+
         if (res.ok) {
           this.success = "Parking lot deleted successfully.";
           await this.fetchLots();
@@ -685,18 +701,18 @@ window.AdminComponent = {
           const data = await res.json();
           this.error = data.error || "Failed to delete lot.";
         }
-      } catch (err) { 
-        this.error = "A network error occurred."; 
+      } catch (err) {
+        this.error = "A network error occurred.";
       }
     },
-    
+
     async viewSpotMatrix(lotId) {
       this.loading = true;
       try {
-        const res = await fetch(`/api/admin/parking-lot/${lotId}/matrix`, { 
-          headers: this.getAuthHeaders() 
+        const res = await fetch(`/api/admin/parking-lot/${lotId}/matrix`, {
+          headers: this.getAuthHeaders()
         });
-        
+
         if (res.ok) {
           this.selectedLotMatrix = await res.json();
           this.showSpotMatrix = true;
@@ -710,28 +726,28 @@ window.AdminComponent = {
         this.loading = false;
       }
     },
-    
+
     async refreshSpotMatrix() {
       if (this.selectedLotMatrix) {
         await this.viewSpotMatrix(this.selectedLotMatrix.lot_id);
       }
     },
-spotStatusClass(spot) {
+    spotStatusClass(spot) {
       if (!spot) return 'available';
       const st = String((spot && spot.status) || 'A').toUpperCase();
       if (st === 'O' || st === 'OCCUPIED') return 'occupied';
       if (st === 'R' || st === 'RESERVED') return 'spot-reserved';
       return 'available';
     },
-    
+
     async showSpotDetails(spot) {
       if (!spot.id) return;
-      
+
       try {
-        const res = await fetch(`/api/admin/spot/${spot.id}/details`, { 
-          headers: this.getAuthHeaders() 
+        const res = await fetch(`/api/admin/spot/${spot.id}/details`, {
+          headers: this.getAuthHeaders()
         });
-        
+
         if (res.ok) {
           const data = await res.json();
           this.selectedSpot = { ...spot, ...data };
@@ -740,36 +756,36 @@ spotStatusClass(spot) {
         console.error("Failed to load spot details:", err);
       }
     },
-    
+
     async search() {
       if (!this.searchQuery.trim()) return;
       this.loading = true;
       this.searchResults = [];
-      
+
       try {
-        const res = await fetch(`/api/admin/search?type=${this.searchType}&q=${this.searchQuery}`, { 
-          headers: this.getAuthHeaders() 
+        const res = await fetch(`/api/admin/search?type=${this.searchType}&q=${this.searchQuery}`, {
+          headers: this.getAuthHeaders()
         });
-        
-        if (res.ok) { 
-          this.searchResults = await res.json(); 
-        } else { 
-          this.error = 'Search failed.'; 
+
+        if (res.ok) {
+          this.searchResults = await res.json();
+        } else {
+          this.error = 'Search failed.';
         }
       } catch (err) {
         this.error = 'A network error occurred during search.';
-      } finally { 
-        this.loading = false; 
+      } finally {
+        this.loading = false;
       }
     },
-    
+
     async renderOccupancyChart() {
       try {
         const res = await fetch('/api/admin/analytics', { headers: this.getAuthHeaders() });
         const data = await res.json();
-        
+
         if (this.occupancyChart) this.occupancyChart.destroy();
-        
+
         const ctx = document.getElementById('occupancyChart')?.getContext('2d');
         if (ctx) {
           this.occupancyChart = new Chart(ctx, {
@@ -781,180 +797,180 @@ spotStatusClass(spot) {
                 { label: 'Available', data: data.available, backgroundColor: 'rgba(40, 167, 69, 0.7)' }
               ]
             },
-            options: { 
-              scales: { 
-                x: { stacked: true }, 
-                y: { stacked: true, beginAtZero: true } 
-              }, 
-              responsive: true 
+            options: {
+              scales: {
+                x: { stacked: true },
+                y: { stacked: true, beginAtZero: true }
+              },
+              responsive: true
             }
           });
         }
-      } catch (err) { 
-        console.error("Failed to render admin chart:", err); 
+      } catch (err) {
+        console.error("Failed to render admin chart:", err);
       }
     },
 
-renderParkingGrid(lot) {
-  // Ensure container exists
-  let container = document.getElementById('lot-spots-container');
-  if (!container) {
-    // create and append to main admin content area
-    const adminContent = document.querySelector('#admin-content') || document.querySelector('.container') || document.body;
-    container = document.createElement('div');
-    container.id = 'lot-spots-container';
-    container.className = 'mt-3';
-    adminContent.appendChild(container);
-  }
+    renderParkingGrid(lot) {
+      // Ensure container exists
+      let container = document.getElementById('lot-spots-container');
+      if (!container) {
+        // create and append to main admin content area
+        const adminContent = document.querySelector('#admin-content') || document.querySelector('.container') || document.body;
+        container = document.createElement('div');
+        container.id = 'lot-spots-container';
+        container.className = 'mt-3';
+        adminContent.appendChild(container);
+      }
 
-  // Clear
-  container.innerHTML = '';
+      // Clear
+      container.innerHTML = '';
 
-  // Header and legend
-  const header = document.createElement('div');
-  header.className = 'd-flex justify-content-between align-items-center mb-2';
-  header.innerHTML = `<div><h5 class="mb-0">${this.escapeHtml(lot.prime_location_name || lot.name || 'Parking Lot')}</h5>
+      // Header and legend
+      const header = document.createElement('div');
+      header.className = 'd-flex justify-content-between align-items-center mb-2';
+      header.innerHTML = `<div><h5 class="mb-0">${this.escapeHtml(lot.prime_location_name || lot.name || 'Parking Lot')}</h5>
                         <small class="text-muted">Price: ₹${lot.price}</small></div>
                       <div class="parking-legend">
                         <div class="legend-item"><div class="legend-color" style="background:#d1f7d6"></div> Available</div>
                         <div class="legend-item"><div class="legend-color" style="background:#ffd6d6"></div> Occupied</div>
                         <div class="legend-item"><div class="legend-color" style="background:#fff1b8"></div> Reserved</div>
                       </div>`;
-  container.appendChild(header);
+      container.appendChild(header);
 
-  // wrapper and grid (matrix with top column labels and left row labels)
-  const wrapper = document.createElement('div');
-  wrapper.className = 'parking-grid-wrapper';
-  const grid = document.createElement('div');
-  grid.className = 'parking-grid-grid';
+      // wrapper and grid (matrix with top column labels and left row labels)
+      const wrapper = document.createElement('div');
+      wrapper.className = 'parking-grid-wrapper';
+      const grid = document.createElement('div');
+      grid.className = 'parking-grid-grid';
 
-  const cols = Math.max(1, parseInt(lot.cols) || 4);
-  const rows = Math.max(1, parseInt(lot.rows) || Math.ceil((lot.spots || []).length / cols));
+      const cols = Math.max(1, parseInt(lot.cols) || 4);
+      const rows = Math.max(1, parseInt(lot.rows) || Math.ceil((lot.spots || []).length / cols));
 
-  // configure CSS grid columns: first column for row labels, then one column per spot
-  grid.style.gridTemplateColumns = `48px repeat(${cols}, 1fr)`;
-  grid.style.gridAutoRows = '64px';
-  grid.style.alignItems = 'center';
-  grid.style.justifyItems = 'center';
-  grid.style.gap = '10px';
+      // configure CSS grid columns: first column for row labels, then one column per spot
+      grid.style.gridTemplateColumns = `48px repeat(${cols}, 1fr)`;
+      grid.style.gridAutoRows = '64px';
+      grid.style.alignItems = 'center';
+      grid.style.justifyItems = 'center';
+      grid.style.gap = '10px';
 
-  // build spot map
-  const spotMap = {};
-  if (Array.isArray(lot.spots)) {
-    lot.spots.forEach(s => {
-      // support both `name` and `label` keys
-      const key = (s.label || s.name || '').toString().toUpperCase();
-      if (key) spotMap[key] = s;
-    });
-  }
+      // build spot map
+      const spotMap = {};
+      if (Array.isArray(lot.spots)) {
+        lot.spots.forEach(s => {
+          // support both `name` and `label` keys
+          const key = (s.label || s.name || '').toString().toUpperCase();
+          if (key) spotMap[key] = s;
+        });
+      }
 
-  // Top-left empty cell
-  const topLeft = document.createElement('div');
-  topLeft.className = 'grid-cell grid-top-left';
-  topLeft.style.width = '100%';
-  grid.appendChild(topLeft);
+      // Top-left empty cell
+      const topLeft = document.createElement('div');
+      topLeft.className = 'grid-cell grid-top-left';
+      topLeft.style.width = '100%';
+      grid.appendChild(topLeft);
 
-  // Column headers (A, B, C...)
-  for (let c = 0; c < cols; c++) {
-    const colLabel = document.createElement('div');
-    colLabel.className = 'grid-cell col-header';
-    colLabel.innerText = String.fromCharCode(65 + c);
-    grid.appendChild(colLabel);
-  }
+      // Column headers (A, B, C...)
+      for (let c = 0; c < cols; c++) {
+        const colLabel = document.createElement('div');
+        colLabel.className = 'grid-cell col-header';
+        colLabel.innerText = String.fromCharCode(65 + c);
+        grid.appendChild(colLabel);
+      }
 
-  // Rows: for each row add row label cell then spot cells
-  for (let r = 1; r <= rows; r++) {
-    // row label
-    const rowLabel = document.createElement('div');
-    rowLabel.className = 'grid-cell row-header';
-    rowLabel.innerText = r;
-    grid.appendChild(rowLabel);
+      // Rows: for each row add row label cell then spot cells
+      for (let r = 1; r <= rows; r++) {
+        // row label
+        const rowLabel = document.createElement('div');
+        rowLabel.className = 'grid-cell row-header';
+        rowLabel.innerText = r;
+        grid.appendChild(rowLabel);
 
-    for (let c = 0; c < cols; c++) {
-      const label = `${r}${String.fromCharCode(65 + c)}`; // e.g. 1A
-      const spot = spotMap[label.toUpperCase()] || { label, status: 'A', id: null };
+        for (let c = 0; c < cols; c++) {
+          const label = `${r}${String.fromCharCode(65 + c)}`; // e.g. 1A
+          const spot = spotMap[label.toUpperCase()] || { label, status: 'A', id: null };
 
-      const cell = document.createElement('div');
-      cell.className = 'parking-spot matrix-spot shadow-sm';
-      const status = (spot.status || 'A').toString().toUpperCase();
-      cell.classList.add(status === 'O' ? 'spot-occupied' : (status === 'R' ? 'spot-reserved' : 'spot-available'));
+          const cell = document.createElement('div');
+          cell.className = 'parking-spot matrix-spot shadow-sm';
+          const status = (spot.status || 'A').toString().toUpperCase();
+          cell.classList.add(status === 'O' ? 'spot-occupied' : (status === 'R' ? 'spot-reserved' : 'spot-available'));
 
-      cell.setAttribute('data-label', label);
-      if (spot.id) cell.setAttribute('data-spot-id', spot.id);
+          cell.setAttribute('data-label', label);
+          if (spot.id) cell.setAttribute('data-spot-id', spot.id);
 
-      cell.innerHTML = `<div class="spot-label">${label}</div>
+          cell.innerHTML = `<div class="spot-label">${label}</div>
                         <div class="spot-meta">${this.statusDisplay(status)}</div>`;
 
-      // only add click handler for real spots (if id exists) or allow modal for empty placeholder
-      cell.addEventListener('click', () => this.showSpotModal(spot));
+          // only add click handler for real spots (if id exists) or allow modal for empty placeholder
+          cell.addEventListener('click', () => this.showSpotModal(spot));
 
-      grid.appendChild(cell);
-    }
-  }
+          grid.appendChild(cell);
+        }
+      }
 
-  wrapper.appendChild(grid);
-  container.appendChild(wrapper);
-},
+      wrapper.appendChild(grid);
+      container.appendChild(wrapper);
+    },
 
-statusDisplay(s) {
-  const st = String(s).toUpperCase();
-  if (st === 'O' || st === 'OCCUPIED') return '<span class="text-danger">Occupied</span>';
-  if (st === 'R' || st === 'RESERVED') return '<span class="text-warning">Reserved</span>';
-  return '<span class="text-success">Available</span>';
-},
+    statusDisplay(s) {
+      const st = String(s).toUpperCase();
+      if (st === 'O' || st === 'OCCUPIED') return '<span class="text-danger">Occupied</span>';
+      if (st === 'R' || st === 'RESERVED') return '<span class="text-warning">Reserved</span>';
+      return '<span class="text-success">Available</span>';
+    },
 
-showSpotModal(spot) {
-  const body = document.getElementById('spotModalBody');
-  const modalTitle = document.getElementById('spotModalLabel');
-  if (modalTitle) modalTitle.textContent = `Spot ${spot.label || ''}`;
-  // build content
-  let html = `<p><strong>Status:</strong> ${spot.status ? spot.status : 'A'}</p>`;
-  if (spot.vehicle_number) html += `<p><strong>Vehicle:</strong> ${this.escapeHtml(spot.vehicle_number)}</p>`;
-  if (spot.user_name) html += `<p><strong>Booked by:</strong> ${this.escapeHtml(spot.user_name)}</p>`;
-  if (spot.parking_timestamp) html += `<p><strong>Parked at:</strong> ${this.escapeHtml(spot.parking_timestamp)}</p>`;
-  if (spot.leaving_timestamp) html += `<p><strong>Left at:</strong> ${this.escapeHtml(spot.leaving_timestamp)}</p>`;
-  // action hint
-  html += `<div class="text-end"><small class="text-muted">Click close to return</small></div>`;
+    showSpotModal(spot) {
+      const body = document.getElementById('spotModalBody');
+      const modalTitle = document.getElementById('spotModalLabel');
+      if (modalTitle) modalTitle.textContent = `Spot ${spot.label || ''}`;
+      // build content
+      let html = `<p><strong>Status:</strong> ${spot.status ? spot.status : 'A'}</p>`;
+      if (spot.vehicle_number) html += `<p><strong>Vehicle:</strong> ${this.escapeHtml(spot.vehicle_number)}</p>`;
+      if (spot.user_name) html += `<p><strong>Booked by:</strong> ${this.escapeHtml(spot.user_name)}</p>`;
+      if (spot.parking_timestamp) html += `<p><strong>Parked at:</strong> ${this.escapeHtml(spot.parking_timestamp)}</p>`;
+      if (spot.leaving_timestamp) html += `<p><strong>Left at:</strong> ${this.escapeHtml(spot.leaving_timestamp)}</p>`;
+      // action hint
+      html += `<div class="text-end"><small class="text-muted">Click close to return</small></div>`;
 
-  if (body) body.innerHTML = html;
-  // show bootstrap modal if available
-  const spotModalEl = document.getElementById('spotModal');
-  if (typeof bootstrap !== 'undefined' && spotModalEl) {
-    const bsModal = new bootstrap.Modal(spotModalEl);
-    bsModal.show();
-  }
-},
+      if (body) body.innerHTML = html;
+      // show bootstrap modal if available
+      const spotModalEl = document.getElementById('spotModal');
+      if (typeof bootstrap !== 'undefined' && spotModalEl) {
+        const bsModal = new bootstrap.Modal(spotModalEl);
+        bsModal.show();
+      }
+    },
 
-escapeHtml(unsafe) {
-  if (unsafe === null || unsafe === undefined) return '';
-  return String(unsafe)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
-},
-    
+    escapeHtml(unsafe) {
+      if (unsafe === null || unsafe === undefined) return '';
+      return String(unsafe)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    },
+
     updateProfile() {
       this.success = "Profile updated successfully (demo).";
       localStorage.setItem('username', this.profileForm.username);
       this.showProfileModal = false;
     }
   },
-  
+
   watch: {
     searchType() {
       this.searchResults = [];
       this.searchQuery = "";
     }
   },
-  
+
   async mounted() {
     if (!localStorage.getItem('access_token') || localStorage.getItem('user_role') !== 'admin') {
       this.logout();
       return;
     }
-    
+
     await this.fetchLots();
     this.profileForm.username = localStorage.getItem('username') || '';
   }

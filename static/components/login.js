@@ -56,7 +56,7 @@ window.LoginComponent = {
               <div class="text-center">
                 <p class="text-muted mb-0">
                   Don't have an account? 
-                  <a href="#" @click="$emit('navigate', 'Register')" class="text-primary fw-semibold text-decoration-none">
+                  <a href="#/register" @click.prevent="$router.push('/register')" class="text-primary fw-semibold text-decoration-none">
                     Create one here
                   </a>
                 </p>
@@ -96,11 +96,11 @@ window.LoginComponent = {
           localStorage.setItem('user_id', data.user_id);
           localStorage.setItem('username', data.username);
           
-          // Navigate based on role
+          // Navigate based on role using router
           if (data.role === "admin") {
-            this.$emit("navigate", "Admin");
+            this.$router.push('/admin');
           } else if (data.role === "user") {
-            this.$emit("navigate", "User");
+            this.$router.push('/dashboard');
           }
         } else {
           this.error = data.error || "Invalid email or password";

@@ -1,82 +1,104 @@
-// Expose app as window.app so the navbar can update it
-window.app = new Vue({
-  el: "#app",
-  data: {
-    currentView: "Home",
-    componentsLoaded: false
-  },
-  components: {
-    // temporary placeholders until real components are loaded
-    Home: { template: `<div class="text-center mt-5"><i class="fas fa-spinner fa-spin"></i> Loading...</div>` },
-    Login: { template: `<div class="text-center mt-5"><i class="fas fa-spinner fa-spin"></i> Loading...</div>` },
-    Register: { template: `<div class="text-center mt-5"><i class="fas fa-spinner fa-spin"></i> Loading...</div>` },
-    Admin: { template: `<div class="text-center mt-5"><i class="fas fa-spinner fa-spin"></i> Loading...</div>` },
-    User: { template: `<div class="text-center mt-5"><i class="fas fa-spinner fa-spin"></i> Loading...</div>` }
-  },
-  template: `<component :is="currentView" @navigate="navigate"></component>`,
-  methods: {
-    // This method listens for the 'navigate' event emitted by child components (like on logout)
-    navigate(view) {
-      this.currentView = view;
-    },
-    async loadAllComponents() {
-      try {
-        // load components
-        await this.loadScript('/static/components/home.js');
-        await this.loadScript('/static/components/login.js');
-        await this.loadScript('/static/components/register.js');
-        await this.loadScript('/static/components/admin.js');
-        await this.loadScript('/static/components/dashboard.js');
+// First, load Vue Router from CDN if not already included
+const loadVueRouter = () => {
+  return new Promise((resolve, reject) => {
+    if (window.VueRouter) {
+      resolve();
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/vue-router@3.6.5/dist/vue-router.js';
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+};
 
-        // plug the real components in
-        if (window.HomeComponent) this.$options.components.Home = window.HomeComponent;
-        if (window.LoginComponent) this.$options.components.Login = window.LoginComponent;
-        if (window.RegisterComponent) this.$options.components.Register = window.RegisterComponent;
-        if (window.AdminComponent) this.$options.components.Admin = window.AdminComponent;
-        if (window.UserComponent) this.$options.components.User = window.UserComponent;
+// Load a script dynamically
+const loadScript = (src) => {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) {
+      resolve();
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+};
 
-        this.componentsLoaded = true;
-        this.$forceUpdate();
-      } catch (error) {
-        console.error('Failed to load components:', error);
+// Initialize the app with Vue Router
+const initApp = async () => {
+  // Load Vue Router
+  await loadVueRouter();
+
+  // Load all component files FIRST
+  await loadScript('/static/components/home.js');
+  await loadScript('/static/components/login.js');
+  await loadScript('/static/components/register.js');
+  await loadScript('/static/components/admin.js');
+  await loadScript('/static/components/dashboard.js');
+
+  // Define routes with actual loaded components
+  const routes = [
+    { path: '/', name: 'Home', component: window.HomeComponent },
+    { path: '/login', name: 'Login', component: window.LoginComponent },
+    { path: '/register', name: 'Register', component: window.RegisterComponent },
+    { path: '/admin', name: 'Admin', component: window.AdminComponent },
+    { path: '/dashboard', name: 'User', component: window.UserComponent }
+  ];
+
+  // Create router instance
+  const router = new VueRouter({
+    mode: 'hash',
+    routes
+  });
+
+  // Suppress NavigationDuplicated errors globally
+  const originalPush = router.push;
+  router.push = function push(location) {
+    return originalPush.call(this, location).catch(err => {
+      if (err.name !== 'NavigationDuplicated') {
+        return Promise.reject(err);
       }
-    },
-    loadScript(src) {
-      return new Promise((resolve, reject) => {
-        if (document.querySelector(`script[src="${src}"]`)) {
-          resolve();
-          return;
+    });
+  };
+
+  const originalReplace = router.replace;
+  router.replace = function replace(location) {
+    return originalReplace.call(this, location).catch(err => {
+      if (err.name !== 'NavigationDuplicated') {
+        return Promise.reject(err);
+      }
+    });
+  };
+
+  // Create Vue app with router
+  window.app = new Vue({
+    el: "#app",
+    router,
+    template: `<router-view></router-view>`,
+    mounted() {
+      // Check for existing session
+      const token = localStorage.getItem('access_token');
+      const role = localStorage.getItem('user_role');
+
+      // Navigate to appropriate page based on stored credentials
+      if (token && role) {
+        if (role === 'admin') {
+          this.$router.push('/admin').catch(() => {});
+        } else if (role === 'user') {
+          this.$router.push('/dashboard').catch(() => {});
         }
-        const script = document.createElement('script');
-        script.src = src;
-        script.onload = resolve;
-        script.onerror = reject;
-        document.head.appendChild(script);
-      });
-    }
-  },
-  async mounted() {
-    // --- THIS IS THE KEY SECTION FOR SESSION RESTORATION ---
-    // On page load, it checks if a token and role exist in the browser's persistent storage.
-    const token = localStorage.getItem('access_token');
-    const role = localStorage.getItem('user_role');
-
-    // If they exist, it skips the 'Home' view and goes directly to the appropriate dashboard.
-    // This is why you saw the "remembering" behavior.
-    if (token && role) {
-      if (role === 'admin') {
-        this.currentView = 'Admin';
-      } else if (role === 'user') {
-        this.currentView = 'User';
-      } else {
-        this.currentView = 'Home';
       }
-    } else {
-      // If no token is found (i.e., after a logout), it correctly defaults to 'Home'.
-      this.currentView = 'Home'; 
     }
+  });
+};
 
-    // Load components
-    await this.loadAllComponents();
-  }
-});
+// Initialize when DOM is ready
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initApp);
+} else {
+  initApp();
+}

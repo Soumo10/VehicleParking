@@ -77,7 +77,7 @@ window.RegisterComponent = {
               <div class="text-center">
                 <p class="text-muted mb-0">
                   Already have an account? 
-                  <a href="#" @click="$emit('navigate', 'Login')" class="text-primary fw-semibold text-decoration-none">
+                  <a href="#/login" @click.prevent="$router.push('/login')" class="text-primary fw-semibold text-decoration-none">
                     Sign in here
                   </a>
                 </p>
@@ -124,7 +124,7 @@ window.RegisterComponent = {
           this.email = "";
           
           setTimeout(() => {
-            this.$emit("navigate", "Login");
+            this.$router.push('/login');
           }, 2000);
         } else {
           this.error = data.error || "Registration failed";

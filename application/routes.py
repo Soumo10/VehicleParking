@@ -321,6 +321,75 @@ def user_analytics():
     return jsonify(user_usage_by_lot(int(user_id_str)))
     # --- FIX END ---
 
+@api.put("/user/profile")
+@jwt_required()
+def update_user_profile():
+    """
+    Update user profile (username and/or password).
+    This will reflect in the admin dashboard as well.
+    """
+    user_id_str = get_jwt_identity()
+    user = User.query.get(int(user_id_str))
+    
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    
+    data = request.get_json(force=True)
+    
+    # Update username if provided
+    if 'username' in data and data['username'].strip():
+        new_username = data['username'].strip()
+        
+        # Check if username is already taken by another user
+        existing_user = User.query.filter_by(username=new_username).first()
+        if existing_user and existing_user.id != user.id:
+            return jsonify({"error": "Username already taken"}), 409
+        
+        user.username = new_username
+    
+    # Update password if provided
+    if 'password' in data and data['password'].strip():
+        user.set_password(data['password'])
+    
+    try:
+        db.session.commit()
+        
+        return jsonify({
+            "message": "Profile updated successfully",
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "role": user.role
+            }
+        }), 200
+    except Exception as e:
+        db.session.rollback()
+        print(f"[ERROR] Failed to update profile: {e}")
+        return jsonify({"error": "Failed to update profile"}), 500
+
+
+@api.get("/user/profile")
+@jwt_required()
+def get_user_profile():
+    """
+    Get current user's profile information.
+    """
+    user_id_str = get_jwt_identity()
+    user = User.query.get(int(user_id_str))
+    
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    
+    return jsonify({
+        "id": user.id,
+        "username": user.username,
+        "email": user.email,
+        "role": user.role,
+        "is_active": user.is_active,
+        "created_at": user.created_at.isoformat() if user.created_at else None
+    }), 200
+
 
 # --------------------------
 # Async jobs (Celery)
