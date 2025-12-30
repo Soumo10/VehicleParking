@@ -11,6 +11,12 @@ SMTP_SERVER_PORT = int(os.environ.get('SMTP_SERVER_PORT', 1025))
 SENDER_ADDRESS = os.environ.get('SENDER_ADDRESS', 'parkingapp@donotreply.in')
 SENDER_PASSWORD = os.environ.get('SENDER_PASSWORD', '')
 
+# Transport options for real SMTP providers
+# - SMTP_USE_TLS: STARTTLS (typical for port 587)
+# - SMTP_USE_SSL: implicit TLS (typical for port 465)
+SMTP_USE_TLS = os.environ.get('SMTP_USE_TLS', '0').lower() in ('1', 'true', 'yes', 'on')
+SMTP_USE_SSL = os.environ.get('SMTP_USE_SSL', '0').lower() in ('1', 'true', 'yes', 'on')
+
 def send_email(to_address, subject, message, content="html", attachment_file=None):
     """Send email with optional attachment"""
     msg = MIMEMultipart()
@@ -33,8 +39,19 @@ def send_email(to_address, subject, message, content="html", attachment_file=Non
         msg.attach(part)
 
     try:
-        s = smtplib.SMTP(host=SMTP_SERVER_HOST, port=SMTP_SERVER_PORT)
-        s.login(SENDER_ADDRESS, SENDER_PASSWORD)
+        if SMTP_USE_SSL:
+            s = smtplib.SMTP_SSL(host=SMTP_SERVER_HOST, port=SMTP_SERVER_PORT)
+        else:
+            s = smtplib.SMTP(host=SMTP_SERVER_HOST, port=SMTP_SERVER_PORT)
+
+        # STARTTLS upgrade if enabled (and not using implicit SSL)
+        if SMTP_USE_TLS and not SMTP_USE_SSL:
+            s.starttls()
+
+        # Some local debug servers do not support AUTH; only login if password provided
+        if SENDER_PASSWORD:
+            s.login(SENDER_ADDRESS, SENDER_PASSWORD)
+
         s.send_message(msg)
         s.quit()
         return True
@@ -125,16 +142,21 @@ def send_monthly_report(user_email, username, total_bookings, total_spent):
     
     return send_email(user_email, subject, message)
 
-def send_csv_export(user_email, username, csv_file_path):
+def send_csv_export(user_email, username, csv_file_path, download_url=None):
     """Send CSV export file via email"""
     subject = "Your Parking Data Export"
     
+    link_html = ""
+    if download_url:
+        link_html = f'<p>You can also download it here: <a href="{download_url}">{download_url}</a></p>'
+
     message = f"""
     <html>
     <body>
         <h2>Data Export Complete!</h2>
         <p>Dear {username},</p>
         <p>Your parking data export is attached.</p>
+        {link_html}
         <p>Best regards,<br>Parking App Team</p>
     </body>
     </html>

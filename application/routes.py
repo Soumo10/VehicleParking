@@ -16,7 +16,9 @@ from .resources import (
     user_usage_by_lot, get_available_lots_summary_cached,
     get_lot_occupancy_stats, get_parking_spot_matrix, get_spot_details
 )
-from .tasks import send_daily_reminders_task, send_monthly_reports_task, export_user_history_csv_task
+from flask import current_app
+
+from .tasks import export_user_history_csv_task
 
 api = Blueprint("api", __name__)
 
@@ -407,19 +409,47 @@ def trigger_export_csv():
 @api.get("/jobs/status/<task_id>")
 @jwt_required()
 def job_status(task_id):
-    from celery.result import AsyncResult
-    ar = AsyncResult(task_id)
-    return jsonify({"id": task_id, "state": ar.state, "ready": ar.ready(), "result": ar.result if ar.ready() else None})
+    celery = current_app.extensions.get("celery")
+    if celery is None:
+        return jsonify({"error": "celery not initialized"}), 500
+
+    ar = celery.AsyncResult(task_id)
+    result = None
+    if ar.ready() and ar.successful():
+        result = ar.result
+
+        # If this is a CSV export result, only return it to the owner
+        try:
+            user_id_str = get_jwt_identity()
+            if isinstance(result, dict) and "user_id" in result:
+                if int(user_id_str) != int(result["user_id"]):
+                    result = {"error": "not authorized"}
+        except Exception:
+            pass
+
+    return jsonify({"id": task_id, "state": ar.state, "ready": ar.ready(), "result": result})
 
 
 @api.get("/jobs/download/<task_id>")
 @jwt_required()
 def job_download(task_id):
-    from celery.result import AsyncResult
-    ar = AsyncResult(task_id)
-    if not ar.ready() or not ar.result:
+    celery = current_app.extensions.get("celery")
+    if celery is None:
+        return jsonify({"error": "celery not initialized"}), 500
+
+    ar = celery.AsyncResult(task_id)
+    if not ar.ready() or not ar.successful() or not ar.result:
         return jsonify({"error": "not ready"}), 400
-    path = ar.result
+
+    # Secure: only task owner can download
+    user_id_str = get_jwt_identity()
+    result = ar.result
+    if not isinstance(result, dict) or "path" not in result or "user_id" not in result:
+        return jsonify({"error": "invalid export result"}), 400
+    if int(user_id_str) != int(result["user_id"]):
+        return jsonify({"error": "not authorized"}), 403
+
+    path = result["path"]
     if not os.path.exists(path):
         return jsonify({"error": "file missing"}), 404
     return send_file(path, as_attachment=True)

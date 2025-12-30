@@ -416,7 +416,7 @@ window.AdminComponent = {
               <button type="button" class="btn btn-secondary" @click="showEditModal = false">Cancel</button>
               <button type="button" class="btn btn-primary" @click="saveEditLot" :disabled="loading">
                 <span v-if="loading"><i class="fas fa-spinner fa-spin"></i> Saving...</span>
-                <span v-else">Save Changes</span>
+                <span v-else></span>Save Changes</span>
               </button>
             </div>
           </div>
@@ -447,9 +447,9 @@ window.AdminComponent = {
         prime_location_name: "",
         address: "",
         pin_code: "",
-        price: 1,
-        rows: 1,
-        cols: 1
+        price: null,
+        rows: null,
+        cols: null
       },
       editForm: {},
       editingLotId: null,
@@ -512,6 +512,19 @@ window.AdminComponent = {
       this.error = null;
       this.success = null;
 
+      // Update URL fragment using Vue Router
+      if (this.$router) {
+        const base = '/admin';
+        const path = view === 'lots' ? base : `${base}/${view}`;
+        if (this.$route.path !== path) {
+          this.$router.push(path).catch(err => {
+            if (err && err.name !== 'NavigationDuplicated') {
+              console.error('Navigation error:', err);
+            }
+          });
+        }
+      }
+
       if (view === 'users') {
         this.fetchUsers();
       }
@@ -519,6 +532,7 @@ window.AdminComponent = {
         this.$nextTick(() => this.renderOccupancyChart());
       }
     },
+
 
     // Spot matrix helper functions
     getAvailableCount(spots) {
@@ -589,7 +603,6 @@ window.AdminComponent = {
 
     async createLot() {
       this.loading = true;
-      this
       this.success = null;
 
       if (!this.form.prime_location_name.trim() || !this.form.address.trim() || !this.form.pin_code.trim()) {
@@ -629,9 +642,9 @@ window.AdminComponent = {
             prime_location_name: "",
             address: "",
             pin_code: "",
-            price: 1,
-            rows: 1,
-            cols: 1
+            price: null,
+            rows: null,
+            cols: null
           };
           await this.fetchLots();
         } else {

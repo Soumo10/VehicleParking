@@ -41,12 +41,23 @@ const initApp = async () => {
   await loadScript('/static/components/dashboard.js');
 
   // Define routes with actual loaded components
-  const routes = [
+    const routes = [
     { path: '/', name: 'Home', component: window.HomeComponent },
     { path: '/login', name: 'Login', component: window.LoginComponent },
     { path: '/register', name: 'Register', component: window.RegisterComponent },
-    { path: '/admin', name: 'Admin', component: window.AdminComponent },
-    { path: '/dashboard', name: 'User', component: window.UserComponent }
+
+    // Admin routes
+    { path: '/admin', name: 'AdminHome', component: window.AdminComponent },
+    { path: '/admin/users', name: 'AdminUsers', component: window.AdminComponent },
+    { path: '/admin/search', name: 'AdminSearch', component: window.AdminComponent },
+    { path: '/admin/summary', name: 'AdminSummary', component: window.AdminComponent },
+
+    // User routes
+    { path: '/user', name: 'UserHome', component: window.UserComponent },
+    { path: '/user/summary', name: 'UserSummary', component: window.UserComponent },
+
+    // Backwards compatibility: old /dashboard → /user
+    { path: '/dashboard', redirect: '/user' }
   ];
 
   // Create router instance
@@ -85,11 +96,11 @@ const initApp = async () => {
       const role = localStorage.getItem('user_role');
 
       // Navigate to appropriate page based on stored credentials
-      if (token && role) {
+            if (token && role) {
         if (role === 'admin') {
           this.$router.push('/admin').catch(() => {});
         } else if (role === 'user') {
-          this.$router.push('/dashboard').catch(() => {});
+          this.$router.push('/user').catch(() => {});
         }
       }
     }

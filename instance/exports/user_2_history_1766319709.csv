@@ -1,0 +1,4 @@
+reservation_id,lot_name,spot_id,spot_name,start_time_ist,end_time_ist,parking_cost
+1,Test lot 1,1,1A,2025-11-05 01:03:34 IST,2025-11-05 01:03:40 IST,100.0
+2,fddfsdef,21,1A,2025-11-05 01:03:55 IST,2025-11-14 13:02:11 IST,22797.13139008333
+3,Test lot 1,1,1A,2025-11-05 01:03:58 IST,2025-11-14 13:02:09 IST,22796.995202055554
